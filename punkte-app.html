@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Punkte Sammler</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: Arial, sans-serif;
+      background: #1a1a2e;
+      color: #eee;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 30px 20px;
+      gap: 28px;
+      transition: background 0.3s;
+    }
+
+    /* Flash overlay when goal reached */
+    #flash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 999;
+      opacity: 0;
+    }
+
+    @keyframes flashAnim {
+      0%   { opacity: 0; }
+      15%  { opacity: 1; }
+      50%  { opacity: 0.7; }
+      100% { opacity: 0; }
+    }
+
+    #flash.go {
+      animation: flashAnim 1.2s ease-out forwards;
+    }
+
+    h1 {
+      font-size: 2rem;
+      color: #e0c060;
+      letter-spacing: 2px;
+    }
+
+    /* Score box */
+    .score-box {
+      background: #16213e;
+      border: 3px solid #e0c060;
+      border-radius: 16px;
+      padding: 24px 60px;
+      text-align: center;
+      transition: box-shadow 0.3s, border-color 0.3s;
+    }
+
+    .score-box.glow {
+      box-shadow: 0 0 60px 20px #e0c060cc, 0 0 120px 40px #f97316aa;
+      border-color: #fff;
+      animation: scorePulse 1.2s ease-out;
+    }
+
+    @keyframes scorePulse {
+      0%   { transform: scale(1); }
+      20%  { transform: scale(1.1); }
+      50%  { transform: scale(1.05); }
+      100% { transform: scale(1); }
+    }
+
+    .score-label { font-size: 1rem; color: #aaa; margin-bottom: 6px; }
+
+    .score-value {
+      font-size: 4rem;
+      font-weight: 900;
+      color: #e0c060;
+    }
+
+    .goal-info { font-size: 0.9rem; color: #888; margin-top: 6px; }
+
+    /* Progress bar */
+    .progress-wrap {
+      width: 100%;
+      max-width: 500px;
+      background: #16213e;
+      border-radius: 10px;
+      height: 18px;
+      border: 1px solid #333;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #e0c060, #f97316);
+      border-radius: 10px;
+      transition: width 0.4s ease;
+      width: 0%;
+    }
+
+    /* Point buttons */
+    .btn-row {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .btn {
+      padding: 22px 40px;
+      font-size: 1.6rem;
+      font-weight: 900;
+      border: none;
+      border-radius: 14px;
+      cursor: pointer;
+      transition: transform 0.1s, box-shadow 0.1s;
+      width: 200px;
+      height: 110px;
+    }
+
+    .btn:active { transform: scale(0.94); }
+    .btn-50  { background: #2563eb; color: #fff; box-shadow: 0 4px 20px #2563eb88; }
+    .btn-100 { background: #16a34a; color: #fff; box-shadow: 0 4px 20px #16a34a88; }
+    .btn-150 { background: #dc2626; color: #fff; box-shadow: 0 4px 20px #dc262688; }
+    .btn:hover { filter: brightness(1.15); }
+    .btn-sub { font-size: 0.65rem; font-weight: 500; opacity: 0.85; letter-spacing: 0; display: block; line-height: 1.3; }
+
+    /* Timer */
+    .timer-box { text-align: center; }
+    .timer-label { font-size: 0.9rem; color: #aaa; margin-bottom: 4px; }
+
+    .timer-value {
+      font-size: 3rem;
+      font-weight: 900;
+      color: #60c0e0;
+      letter-spacing: 2px;
+    }
+
+    .timer-value.urgent { color: #ef4444; animation: pulse 0.6s infinite alternate; }
+
+    @keyframes pulse { from { opacity: 1; } to { opacity: 0.4; } }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .ctrl-btn {
+      padding: 10px 28px;
+      font-size: 1rem;
+      font-weight: 700;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      background: #334155;
+      color: #fff;
+      transition: background 0.2s;
+    }
+
+    .ctrl-btn:hover { background: #475569; }
+    .ctrl-btn.reset { background: #7c3aed; }
+    .ctrl-btn.reset:hover { background: #9333ea; }
+
+    .status-msg {
+      font-size: 1.1rem;
+      font-weight: 700;
+      min-height: 28px;
+      text-align: center;
+      color: #4ade80;
+    }
+
+    .status-msg.fail { color: #ef4444; }
+
+    /* Goals section — clickable cards */
+    .goals-section {
+      width: 100%;
+      max-width: 560px;
+      background: #16213e;
+      border-radius: 16px;
+      padding: 20px 24px;
+      border: 1px solid #2a2a4a;
+    }
+
+    .goals-section h2 {
+      font-size: 1.1rem;
+      color: #ccc;
+      margin-bottom: 16px;
+      text-align: center;
+    }
+
+    .goal-cards {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .goal-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #0f172a;
+      border: 2px solid #334155;
+      border-radius: 12px;
+      padding: 14px 20px;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s, transform 0.1s;
+      user-select: none;
+    }
+
+    .goal-card:hover {
+      border-color: #e0c060;
+      background: #1e293b;
+    }
+
+    .goal-card:active { transform: scale(0.97); }
+
+    .goal-card.active {
+      border-color: #e0c060;
+      background: #1c2a10;
+      box-shadow: 0 0 14px #e0c06066;
+    }
+
+    .goal-card-pts {
+      font-size: 1.3rem;
+      font-weight: 900;
+      color: #e0c060;
+    }
+
+    .goal-card-time {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #60c0e0;
+    }
+
+    .goal-card-hint {
+      font-size: 0.75rem;
+      color: #666;
+      margin-top: 2px;
+    }
+
+    .goal-card-games {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #a78bfa;
+      text-align: center;
+    }
+
+    /* Game tracker */
+    .games-section {
+      width: 100%;
+      max-width: 560px;
+      background: #16213e;
+      border-radius: 16px;
+      padding: 20px 24px;
+      border: 1px solid #2a2a4a;
+    }
+
+    .games-section h2 {
+      font-size: 1.1rem;
+      color: #ccc;
+      margin-bottom: 16px;
+      text-align: center;
+    }
+
+    .game-track {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+    }
+
+    .game-slot {
+      flex: 1;
+      background: #0f172a;
+      border: 2px solid #334155;
+      border-radius: 12px;
+      padding: 14px 8px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s, transform 0.1s;
+      user-select: none;
+    }
+
+    .game-slot:hover { border-color: #a78bfa; background: #1e293b; }
+    .game-slot:active { transform: scale(0.95); }
+
+    .game-slot.done {
+      border-color: #a78bfa;
+      background: #1e1040;
+      box-shadow: 0 0 12px #a78bfa55;
+    }
+
+    .game-slot-num {
+      font-size: 1.4rem;
+      font-weight: 900;
+      color: #a78bfa;
+    }
+
+    .game-slot-label {
+      font-size: 0.7rem;
+      color: #666;
+      margin-top: 4px;
+    }
+
+    .game-slot.done .game-slot-label { color: #a78bfa; }
+  </style>
+</head>
+<body>
+
+  <!-- Flash overlay -->
+  <div id="flash"></div>
+
+  <h1>Punkte Sammler</h1>
+
+  <div class="score-box" id="scoreBox">
+    <div class="score-label">Punktestand</div>
+    <div class="score-value" id="score">0</div>
+    <div class="goal-info" id="goal-info">Kein Ziel gewählt</div>
+  </div>
+
+  <div class="progress-wrap">
+    <div class="progress-bar" id="progress"></div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-50"  onclick="addPoints(50)">+50<br><span class="btn-sub">okay, geht<br>noch besser</span></button>
+    <button class="btn btn-100" onclick="addPoints(100)">+100<br><span class="btn-sub">Antwort ist gut</span></button>
+    <button class="btn btn-150" onclick="addPoints(150)">+150<br><span class="btn-sub">Antwort ist sehr gut</span></button>
+  </div>
+
+  <div class="timer-box">
+    <div class="timer-label">Zeit</div>
+    <div class="timer-value" id="timer">--:--</div>
+  </div>
+
+  <div class="controls">
+    <button class="ctrl-btn" onclick="startTimer()">Start</button>
+    <button class="ctrl-btn" onclick="pauseTimer()">Pause</button>
+    <button class="ctrl-btn reset" onclick="resetAll()">Reset</button>
+  </div>
+
+  <div class="status-msg" id="status"></div>
+
+  <div style="display:flex; gap:16px; width:100%; max-width:760px; align-items:flex-start;">
+
+    <div class="goals-section" style="flex:1; min-width:0;">
+      <h2>Ziel wählen — Klick zieht Punkte ab</h2>
+      <div class="goal-cards">
+
+        <div class="goal-card" data-goal="1000" data-min="10" onclick="selectGoal(this)">
+          <div>
+            <div class="goal-card-pts">1000 Punkte</div>
+            <div class="goal-card-hint">Klick zieht 1000 Punkte ab</div>
+          </div>
+
+          <div class="goal-card-time">10 min</div>
+        </div>
+
+        <div class="goal-card" data-goal="2000" data-min="20" onclick="selectGoal(this)">
+          <div>
+            <div class="goal-card-pts">2000 Punkte</div>
+            <div class="goal-card-hint">Klick zieht 2000 Punkte ab</div>
+          </div>
+
+          <div class="goal-card-time">20 min</div>
+        </div>
+
+        <div class="goal-card" data-goal="3000" data-min="30" onclick="selectGoal(this)">
+          <div>
+            <div class="goal-card-pts">3000 Punkte</div>
+            <div class="goal-card-hint">Klick zieht 3000 Punkte ab</div>
+          </div>
+
+          <div class="goal-card-time">30 min</div>
+        </div>
+
+        <div class="goal-card" data-goal="4000" data-min="40" onclick="selectGoal(this)">
+          <div>
+            <div class="goal-card-pts">4000 Punkte</div>
+            <div class="goal-card-hint">Klick zieht 4000 Punkte ab</div>
+          </div>
+
+          <div class="goal-card-time">40 min</div>
+        </div>
+
+        <div class="goal-card" data-goal="4500" data-min="45" onclick="selectGoal(this)">
+          <div>
+            <div class="goal-card-pts">4500 Punkte</div>
+            <div class="goal-card-hint">Klick zieht 4500 Punkte ab</div>
+          </div>
+
+          <div class="goal-card-time">45 min</div>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="games-section" style="flex:0 0 120px;">
+      <h2>Spiele</h2>
+      <div class="game-track" style="flex-direction:column;">
+        <div class="game-slot" onclick="toggleGame(this)">
+          <div class="game-slot-num">1</div>
+          <div class="game-slot-label">Blitzrechnen</div>
+        </div>
+        <div class="game-slot" onclick="toggleGame(this)">
+          <div class="game-slot-num">2</div>
+          <div class="game-slot-label">Zahlen-Duell</div>
+        </div>
+        <div class="game-slot" onclick="toggleGame(this)">
+          <div class="game-slot-num">3</div>
+          <div class="game-slot-label">Zahlen-Detektiv</div>
+        </div>
+        <div class="game-slot" onclick="toggleGame(this)">
+          <div class="game-slot-num">4</div>
+          <div class="game-slot-label">Mathe-Bingo</div>
+        </div>
+        <div class="game-slot" onclick="toggleGame(this)">
+          <div class="game-slot-num">5</div>
+          <div class="game-slot-label">Größer oder Kleiner</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    let score = 0;
+    let goalPts = 0;
+    let goalSecs = 0;
+    let remainSecs = 0;
+    let timerInterval = null;
+    let running = false;
+    let finished = false;
+
+    function selectGoal(card) {
+      const pts  = parseInt(card.dataset.goal);
+      const mins = parseInt(card.dataset.min);
+
+      // Subtract points
+      if (score < pts) {
+        showStatus(`Nicht genug Punkte! Du brauchst ${pts} Punkte.`, true);
+        return;
+      }
+
+      score -= pts;
+      goalPts   = pts;
+      goalSecs  = mins * 60;
+      remainSecs = goalSecs;
+      finished  = false;
+
+      document.querySelectorAll('.goal-card').forEach(c => c.classList.remove('active'));
+      card.classList.add('active');
+
+      document.getElementById('score').textContent = score;
+      document.getElementById('goal-info').textContent =
+        `Ziel: ${pts} Punkte in ${mins} Min`;
+      updateTimerDisplay();
+      updateProgress();
+      showStatus('');
+      stopTimer();
+    }
+
+    function addPoints(pts) {
+      if (finished) return;
+      score = Math.min(score + pts, 10000);
+      document.getElementById('score').textContent = score;
+      updateProgress();
+
+      if (goalPts > 0 && score >= goalPts) {
+        finished = true;
+        stopTimer();
+        triggerFlash();
+        showStatus('Ziel erreicht! 🎉', false);
+      }
+    }
+
+    function updateProgress() {
+      if (goalPts <= 0) return;
+      const pct = Math.min((score / goalPts) * 100, 100);
+      document.getElementById('progress').style.width = pct + '%';
+    }
+
+    function updateTimerDisplay() {
+      const m = Math.floor(remainSecs / 60).toString().padStart(2, '0');
+      const s = (remainSecs % 60).toString().padStart(2, '0');
+      const el = document.getElementById('timer');
+      el.textContent = `${m}:${s}`;
+      el.className = 'timer-value' + (remainSecs <= 10 && remainSecs > 0 ? ' urgent' : '');
+    }
+
+    function triggerFlash() {
+      const flash = document.getElementById('flash');
+      const scoreBox = document.getElementById('scoreBox');
+
+      // Random gold/green flash color
+      flash.style.background =
+        'radial-gradient(circle at center, #fffbe6cc 0%, #e0c06088 50%, transparent 80%)';
+      flash.classList.remove('go');
+      void flash.offsetWidth; // reflow to restart animation
+      flash.classList.add('go');
+
+      scoreBox.classList.remove('glow');
+      void scoreBox.offsetWidth;
+      scoreBox.classList.add('glow');
+      setTimeout(() => scoreBox.classList.remove('glow'), 1300);
+    }
+
+    function startTimer() {
+      if (!goalSecs) { showStatus('Bitte zuerst ein Ziel wählen!', true); return; }
+      if (running || finished) return;
+      running = true;
+      timerInterval = setInterval(() => {
+        if (remainSecs <= 0) {
+          stopTimer();
+          finished = true;
+          if (score < goalPts) showStatus('Zeit abgelaufen! Ziel nicht erreicht.', true);
+          return;
+        }
+        remainSecs--;
+        updateTimerDisplay();
+      }, 1000);
+    }
+
+    function pauseTimer() { stopTimer(); }
+
+    function stopTimer() {
+      running = false;
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+
+    function resetAll() {
+      stopTimer();
+      score = 0;
+      goalPts = 0;
+      goalSecs = 0;
+      remainSecs = 0;
+      finished = false;
+      document.getElementById('score').textContent = '0';
+      document.getElementById('progress').style.width = '0%';
+      document.getElementById('goal-info').textContent = 'Kein Ziel gewählt';
+      document.getElementById('status').textContent = '';
+      document.getElementById('status').className = 'status-msg';
+      document.getElementById('timer').className = 'timer-value';
+      document.getElementById('timer').textContent = '--:--';
+      document.querySelectorAll('.goal-card').forEach(c => c.classList.remove('active'));
+    }
+
+    function toggleGame(slot) {
+      slot.classList.toggle('done');
+    }
+
+    function showStatus(msg, fail) {
+      const el = document.getElementById('status');
+      el.textContent = msg;
+      el.className = 'status-msg' + (fail ? ' fail' : '');
+    }
+  </script>
+</body>
+</html>
